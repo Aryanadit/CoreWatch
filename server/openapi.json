@@ -6,8 +6,10 @@
     "description": "System metrics, persistent history, alerts, and event logs. Metrics are collected by a separate background process."
   },
   "servers": [{ "url": "/" }],
+  "security": [{ "SessionCookie": [] }],
   "tags": [
     { "name": "Status" },
+    { "name": "Authentication" },
     { "name": "Metrics" },
     { "name": "Logs" },
     { "name": "Alerts" },
@@ -16,9 +18,37 @@
   "paths": {
     "/api/health": {
       "get": {
+        "security": [],
         "tags": ["Status"],
         "summary": "Check API status",
         "responses": { "200": { "description": "API is online", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "example": "online" }, "message": { "type": "string" } } } } } } }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "security": [],
+        "tags": ["Authentication"],
+        "summary": "Log in as the configured administrator",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["username", "password"], "properties": { "username": { "type": "string" }, "password": { "type": "string", "format": "password" } } } } } },
+        "responses": {
+          "200": { "description": "Authenticated; sets an HTTP-only session cookie" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Read the current administrator session",
+        "responses": { "200": { "description": "Current administrator" }, "401": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "End the current administrator session",
+        "responses": { "200": { "description": "Session ended" }, "401": { "$ref": "#/components/responses/Error" } }
       }
     },
     "/api/metrics": {
@@ -87,6 +117,9 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "SessionCookie": { "type": "apiKey", "in": "cookie", "name": "corewatch_session" }
+    },
     "schemas": {
       "Metric": {
         "type": "object",

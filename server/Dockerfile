@@ -12,6 +12,7 @@ RUN mkdir -p /data && chown -R node:node /app /data
 ENV PORT=5001
 ENV DATABASE_PATH=/data/system-monitor.db
 ENV COLLECT_INTERVAL_MS=5000
+ENV NODE_ENV=production
 USER node
 EXPOSE 5001
 CMD ["npm", "start"]

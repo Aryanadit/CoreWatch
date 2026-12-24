@@ -4,4 +4,7 @@ dist
 server/system-monitor.db*
 .git
 .github
+.env
+.env.*
+!.env.example
 .DS_Store

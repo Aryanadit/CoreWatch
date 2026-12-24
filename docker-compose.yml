@@ -4,10 +4,15 @@ services:
   api:
     build:
       context: ./server
+    env_file:
+      - ${COREWATCH_ENV_FILE:-.env}
     environment:
       PORT: 5001
       DATABASE_PATH: ${DATABASE_PATH:-/data/system-monitor.db}
       COLLECT_INTERVAL_MS: ${COLLECT_INTERVAL_MS:-5000}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      NODE_ENV: production
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
     volumes:
       - monitor-data:/data
     expose:
@@ -28,7 +33,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-5173}:80"
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
     restart: unless-stopped
 
 volumes:
