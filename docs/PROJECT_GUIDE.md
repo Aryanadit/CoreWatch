@@ -1,4 +1,4 @@
-# System Monitor Dashboard: Project Guide
+# CoreWatch: Project Guide
 
 Verified against the source tree and Git history on **2026-12-25**. The code is authoritative where older README, map, or test-report wording differs.
 

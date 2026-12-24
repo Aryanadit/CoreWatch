@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "System Monitor API",
+    "title": "CoreWatch API",
     "version": "1.0.0",
     "description": "System metrics, persistent history, alerts, and event logs. Metrics are collected by a separate background process."
   },

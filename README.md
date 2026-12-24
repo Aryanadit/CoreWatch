@@ -1,4 +1,4 @@
-# 🖥️ System Monitor Dashboard
+# 🖥️ CoreWatch – System Monitoring & Observability Dashboard
 
 A full-stack system monitoring dashboard built with React and Node.js.
 
@@ -83,7 +83,7 @@ The application collects real system metrics on a background schedule, stores ti
 ## 📁 Project Structure
 
 ```text
-system-monitor-dashboard/
+corewatch/
 │
 ├── src/
 │   ├── components/
@@ -133,7 +133,7 @@ system-monitor-dashboard/
 
 ```bash
 git clone YOUR_REPOSITORY_URL
-cd system-monitor-dashboard
+cd corewatch
 ```
 
 ### 2. Install frontend dependencies

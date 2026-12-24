@@ -2,8 +2,8 @@ function Header({ apiStatus }) {
   return (
     <header className="header">
       <div>
-        <h1>System Monitor</h1>
-        <p>Infrastructure Monitoring Dashboard</p>
+        <h1>CoreWatch</h1>
+        <p>System Monitoring &amp; Observability Dashboard</p>
       </div>
 
       <div className="status">

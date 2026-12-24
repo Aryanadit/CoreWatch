@@ -29,7 +29,7 @@ async function getSystemInfo() {
 const app = createApp({ store, getSystemInfo })
 let collectorProcess
 const server = app.listen(PORT, () => {
-  console.log(`System Monitor API running on http://localhost:${PORT}`)
+  console.log(`CoreWatch API running on http://localhost:${PORT}`)
   collectorProcess = fork(path.join(__dirname, 'collector-worker.js'))
   collectorProcess.on('error', (err) => console.error('Collector process failed:', err))
   collectorProcess.on('exit', (code) => {

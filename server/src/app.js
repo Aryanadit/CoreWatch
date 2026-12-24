@@ -28,7 +28,7 @@ function createApp({ store, getSystemInfo, logger = console }) {
   app.get('/api/openapi.json', (req, res) => res.json(openApiSpec))
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec))
 
-  app.get('/api/health', (req, res) => res.json({ status: 'online', message: 'System Monitor API is running' }))
+  app.get('/api/health', (req, res) => res.json({ status: 'online', message: 'CoreWatch API is running' }))
 
   app.get('/api/metrics', (req, res) => {
     const metrics = store.latestMetrics()

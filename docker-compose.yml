@@ -1,3 +1,5 @@
+name: corewatch
+
 services:
   api:
     build:
@@ -31,3 +33,4 @@ services:
 
 volumes:
   monitor-data:
+    name: system-monitor-dashboard_monitor-data
