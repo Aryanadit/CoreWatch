@@ -1,301 +1,142 @@
-# 🖥️ CoreWatch – System Monitoring & Observability Dashboard
+# CoreWatch – System Monitoring & Observability Dashboard
 
-A full-stack system monitoring dashboard built with React and Node.js.
+[![CoreWatch CI](https://github.com/Aryanadit/CoreWatch/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryanadit/CoreWatch/actions/workflows/ci.yml)
 
-The application collects real system metrics on a background schedule, stores timestamped history and alert events in SQLite, and presents them through a monitoring dashboard.
+**Created and maintained by [Aryanadit](https://github.com/Aryanadit).** CoreWatch is an original project authored and developed by Aryanadit.
 
-## 🚀 Features
+CoreWatch is a small full-stack dashboard for viewing CPU, memory, disk, and network latency samples from the machine visible to its Node.js backend. A separate Node child process collects metrics every five seconds by default. Express serves the API, SQLite stores history and alert events, and React presents the dashboard.
 
-- 📊 Real-time CPU usage
-- 🧠 Real-time memory usage
-- 💾 Disk usage monitoring
-- 🌐 Network latency monitoring
-- ❤️ System health score
-- 📈 Live performance history chart
-- 🖥️ System information panel
-- 📋 Persistent event logging and metric history
-- 🚨 Configurable warning and critical CPU, memory and disk thresholds
-- 🔎 Log search
-- 🎚️ Log level filtering
-- 📊 Log statistics
-- 🔄 Manual refresh
-- 🗑️ Clear logs
-- 🟢 Backend API status monitoring
-- 💾 SQLite persistent storage
-- 📱 Responsive dashboard UI
-- 🐳 Docker Compose deployment
-- ✅ GitHub Actions checks on pushes and pull requests
-- 📖 Interactive Swagger UI and OpenAPI specification
+## Screenshots
 
-## 🏗️ Architecture
+Capture screenshots from the running app after signing in, then add the image files under `docs/screenshots/`. Do not use generated mockups:
+
+- Main dashboard with the metric cards and performance chart
+- Alert settings and system information
+- Event logs
+
+The chart, alert form, system information, and log list are sections of the same dashboard page.
+
+## Features
+
+- Live CPU, memory, disk, and network latency readings with a five-second default refresh
+- Recent metric history and a simplified system health score
+- Single-administrator login and logout
+- Configurable warning and critical thresholds with event logging
+- Searchable and filterable logs
+- SQLite persistence across container restarts
+- Swagger UI and an OpenAPI document
+- Docker Compose setup and GitHub Actions checks
+
+## Stack
+
+| Part | Technology |
+|---|---|
+| Frontend | React, Vite, Recharts |
+| API | Node.js 22, Express |
+| Collector | Node child process, `systeminformation`, `ping` |
+| Storage | SQLite with `better-sqlite3` |
+| Web server | Nginx |
+| Tests | Node.js built-in test runner |
+| Basic security | bcryptjs, HTTP-only cookies, Helmet, express-rate-limit |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[Browser: dashboard and login] -->|same-origin HTTP /api| Nginx[Nginx]
+  Nginx -->|/api proxy| API[Express API]
+  API -->|fork on startup| Collector[Metric collector child process]
+  API --> DB[(SQLite database)]
+  Collector -->|samples and alert events| DB
+  Collector -->|systeminformation and ping| Machine[Metrics visible to backend]
+```
+
+The React app uses relative `/api` URLs. Vite proxies those requests in local development; Nginx proxies them in Docker Compose. In a container, system information reflects what the API container can see and may not represent the complete host.
+
+## Repository layout
 
 ```text
-┌──────────────────────────────┐
-│        React Frontend        │
-│                              │
-│  Dashboard / Charts / Logs   │
-└──────────────┬───────────────┘
-               │
-               │ REST API
-               ▼
-┌──────────────────────────────┐
-│      Node.js + Express       │
-│                              │
-│  Metrics / Logs / System     │
-└──────────────┬───────────────┘
-               │
-       ┌──────────┴──────────────┐
-       ▼                         ▼
-┌────────────────┐       ┌─────────────┐
-│ Collector child │──────▶│   SQLite    │
-│ CPU / RAM /     │       │ History /   │
-│ Disk / Ping     │       │ Event Logs  │
-└────────────────┘       └─────────────┘
+src/                     React dashboard and components
+server/server.js         Express startup and collector process management
+server/collector-worker.js  Scheduled metric collection
+server/src/app.js        API routes, validation, and authentication
+server/src/auth.js       Signed session cookies and in-memory sessions
+server/src/store.js      SQLite schema and persistence
+server/test/api.test.js  API, auth, and collector tests
+deploy/nginx.conf        Static frontend and /api reverse proxy
+docker-compose.yml       Web/API services and persistent SQLite volume
+docs/                    Project, security, and deployment notes
 ```
 
-## 🛠️ Tech Stack
+## Local setup
 
-### Frontend
-
-- React
-- Vite
-- Recharts
-- CSS
-
-### Backend
-
-- Node.js
-- Express
-- CORS
-- systeminformation
-
-### Database
-
-- SQLite
-- better-sqlite3
-
-### Development
-
-- Git
-- GitHub
-- VS Code
-
-## 📁 Project Structure
-
-```text
-corewatch/
-│
-├── src/
-│   ├── components/
-│   │   ├── Header.jsx
-│   │   ├── MetricCard.jsx
-│   │   ├── PerformanceChart.jsx
-│   │   ├── SystemInfo.jsx
-│   │   └── LogViewer.jsx
-│   │
-│   ├── App.jsx
-│   ├── App.css
-│   └── main.jsx
-│
-├── server/
-│   ├── server.js
-│   ├── collector-worker.js
-│   ├── src/
-│   └── test/
-│   ├── package.json
-│   └── package-lock.json
-│
-├── public/
-├── package.json
-├── package-lock.json
-├── .gitignore
-└── README.md
-```
-
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/health` | Check API status |
-| GET | `/api/metrics` | Get the latest stored system metrics |
-| GET | `/api/history?limit=100` | Get timestamped metric history (limit 1–1000) |
-| GET | `/api/system` | Get host system information |
-| GET | `/api/logs?level=WARNING&search=CPU&limit=100` | Read/filter stored logs; level can be INFO, WARNING, CRITICAL or ERROR |
-| DELETE | `/api/logs` | Clear stored event logs |
-| GET | `/api/alerts` | Read alert thresholds |
-| PUT | `/api/alerts` | Set CPU, memory and disk warning/critical thresholds (0–100, warning below critical) |
-| GET | `/api/docs/` | Interactive Swagger UI |
-| GET | `/api/openapi.json` | OpenAPI 3.0 specification |
-
-## ⚙️ Installation
-
-### 1. Clone the repository
-
-```bash
-git clone YOUR_REPOSITORY_URL
-cd corewatch
-```
-
-### 2. Install frontend dependencies
+Use Node.js 22. Install dependencies from the repository root:
 
 ```bash
 npm ci
-```
-
-### 3. Install backend dependencies
-
-```bash
 npm --prefix server ci
+cp .env.example .env
 ```
 
-## ▶️ Running the Project
-
-The frontend and backend run separately.
-
-### Start the backend
-
-Open a terminal:
+Create a bcrypt password hash without putting the password in shell history. In a terminal, run:
 
 ```bash
+read -s -p "Administrator password: " ADMIN_PASSWORD; printf '\n'
+export ADMIN_PASSWORD
+cd server
+node -e 'require("bcryptjs").hash(process.env.ADMIN_PASSWORD, 12).then(console.log)'
+unset ADMIN_PASSWORD
+cd ..
+```
+
+Put the printed hash in `.env` as a single-quoted value, for example `ADMIN_PASSWORD_HASH='$2b$12$…'`. Set `SESSION_SECRET` to a random value of at least 32 characters, for example `openssl rand -hex 32`. Keep `.env` private; it is ignored by Git.
+
+Start the API with the environment loaded, then start Vite in a second terminal:
+
+```bash
+set -a; source .env; set +a
 npm run server
 ```
-
-The backend API will run on:
-
-```text
-http://localhost:5001
-```
-
-### Start the frontend
-
-Open another terminal in the project root:
 
 ```bash
 npm run dev
 ```
 
-The dashboard will be available at:
+Open `http://localhost:5173` and sign in with the configured username and password. For local HTTP, keep `COOKIE_SECURE=false`. For an HTTPS deployment, set it to `true`.
 
-```text
-http://localhost:5173
-```
+## Docker Compose
 
-The Vite development server proxies `/api` requests to the backend on port 5001. See [PROJECT_MAP.md](PROJECT_MAP.md) for a concise file and behavior map.
-
-Run automated backend checks from the repository root with `npm test`.
-
-## 🐳 Docker Compose
-
-Build and start the API, collector, and production frontend together:
+After filling in `.env`, start the stack:
 
 ```bash
-docker compose up --build
+docker compose up --build -d
+docker compose ps
 ```
 
-Open `http://localhost:5173`. SQLite data is kept in the named `monitor-data` volume when containers are recreated. Stop the stack with `docker compose down`. In Compose, system metrics reflect what the API container can see; host-level readings can vary by Docker host.
+Open `http://localhost:5173`. Stop the services with `docker compose down`; this preserves the named SQLite volume. Avoid `docker compose down -v` if you want to keep metric history.
 
-## ✅ Continuous integration and API docs
+## API and tests
 
-GitHub Actions runs dependency installation, backend tests, lint, and the frontend production build for each push and pull request. The API serves interactive documentation at `http://localhost:5001/api/docs/` and its OpenAPI document at `http://localhost:5001/api/openapi.json`.
+- Swagger UI: `http://localhost:5173/api/docs/`
+- OpenAPI JSON: `http://localhost:5173/api/openapi.json`
+- Health check: `http://localhost:5173/api/health` (public)
+- All metric, history, system, log, and alert routes require the administrator session.
 
-The dashboard refreshes over HTTP every five seconds. WebSockets are not included because that update rate does not need a persistent streaming connection.
+Run checks from the repository root:
 
-## 📊 Monitoring
-
-The dashboard collects live information from the host machine, including:
-
-- CPU utilization
-- Memory utilization
-- Disk utilization
-- Network latency
-- Operating system
-- CPU model
-- RAM capacity
-- System architecture
-- Hostname
-- System uptime
-
-## 📋 Event Logging
-
-The API starts a separate Node child process that collects metrics every five seconds independently of API reads. `GET /api/logs` only reads and filters existing events. Alert events are saved when CPU, memory or disk crosses into a warning or critical range, and a recovery event is saved when usage returns below its warning threshold.
-
-Example:
-
-```text
-WARNING    Memory usage crossed its configured warning threshold
-CRITICAL   CPU usage crossed its configured critical threshold
-INFO       Network latency measurement recovered
+```bash
+npm test
+npm run lint
+npm run build
+docker compose config
 ```
 
-Events and metric readings are stored in SQLite and remain available after restarting the backend. The database is created at `server/system-monitor.db` by default.
+## CI
 
-## ❤️ System Health Score
+The [CoreWatch CI workflow](.github/workflows/ci.yml) runs on pushes to `main` and pull requests targeting `main`.
 
-The dashboard calculates a simplified health score using:
+## Security and deployment
 
-- CPU utilization
-- Memory utilization
-- Disk utilization
-- Network latency
+There is no public registration. The configured bcrypt hash and session signing key come from environment variables. Sessions are kept in API memory and end when the API restarts. For a short explanation of the cookie, CORS, CSRF, and rate-limit choices, see [docs/SECURITY.md](docs/SECURITY.md).
 
-Health levels:
-
-```text
-80–100  → HEALTHY
-60–79   → WARNING
-0–59    → CRITICAL
-```
-
-This is a project-level monitoring heuristic and is not intended to replace enterprise monitoring systems.
-
-## 📈 Performance History
-
-The dashboard visualizes recent system readings using Recharts.
-
-The chart tracks:
-
-- CPU usage
-- Memory usage
-- Disk usage
-- Network latency
-
-The frontend maintains the latest 30 readings for visualization.
-
-## 🧠 What I Learned
-
-Through this project I practiced:
-
-- Building a full-stack React application
-- Creating REST APIs with Express
-- Collecting system information with Node.js
-- Monitoring network latency
-- Working with SQLite databases
-- Designing event logging systems
-- Creating live data visualizations
-- Building reusable React components
-- Handling asynchronous API requests
-- Working with REST endpoints
-- Structuring a portfolio-ready GitHub project
-
-## 🔮 Future Improvements
-
-Possible future improvements include:
-
-- Configurable monitoring thresholds
-- More detailed network statistics
-- Historical database-based charts
-- Export logs as CSV
-- Notifications for critical events
-- User authentication
-- Multiple monitored machines
-- Improved Linux server monitoring
-
-## 👨‍💻 Author
-
-**Apurb Kumar Singh**
-
-Personal IT / System Integration portfolio project.
-
----
-
-Built with React, Node.js, Express, SQLite and a lot of terminal windows. 💻
+The recommended hosting option and a manual deployment outline are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). CoreWatch has not been deployed publicly; no demo URL is available yet.

@@ -6,6 +6,7 @@ import MetricCard from './components/MetricCard'
 import PerformanceChart from './components/PerformanceChart'
 import SystemInfo from './components/SystemInfo'
 import LogViewer from './components/LogViewer'
+import Login from './components/Login'
 
 const defaultThresholds = {
   cpu: { warning: 70, critical: 90 },
@@ -16,7 +17,11 @@ const defaultThresholds = {
 async function getJson(url, options) {
   const response = await fetch(url, options)
   const body = await response.json()
-  if (!response.ok) throw new Error(body.error?.message || `Request failed (${response.status})`)
+  if (!response.ok) {
+    const error = new Error(body.error?.message || `Request failed (${response.status})`)
+    error.status = response.status
+    throw error
+  }
   return body
 }
 
@@ -33,6 +38,9 @@ function App() {
   const [errorMessage, setErrorMessage] = useState('')
   const [alertError, setAlertError] = useState('')
   const [savingAlerts, setSavingAlerts] = useState(false)
+  const [authReady, setAuthReady] = useState(false)
+  const [authenticated, setAuthenticated] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
 
   const fetchData = useCallback(async () => {
     try {
@@ -51,6 +59,7 @@ function App() {
       setApiStatus('ONLINE')
       setErrorMessage('')
     } catch (error) {
+      if (error.status === 401) setAuthenticated(false)
       setApiStatus('OFFLINE')
       setErrorMessage(error.message || 'Could not connect to the monitoring API.')
     } finally {
@@ -59,10 +68,42 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!authReady || !authenticated) return undefined
     const initialFetch = setTimeout(fetchData, 0)
     const interval = setInterval(fetchData, 5000)
     return () => { clearTimeout(initialFetch); clearInterval(interval) }
-  }, [fetchData])
+  }, [authReady, authenticated, fetchData])
+
+  useEffect(() => {
+    getJson('/api/auth/me')
+      .then(() => setAuthenticated(true))
+      .catch(() => setAuthenticated(false))
+      .finally(() => setAuthReady(true))
+  }, [])
+
+  const login = async (credentials) => {
+    await getJson('/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(credentials),
+    })
+    setAuthenticated(true)
+  }
+
+  const logout = async () => {
+    setLoggingOut(true)
+    try {
+      await getJson('/api/auth/logout', { method: 'POST' })
+      setAuthenticated(false)
+    } catch (error) {
+      setErrorMessage(error.message)
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  if (!authReady) return <div className="loading-panel auth-loading" role="status">Checking administrator session…</div>
+  if (!authenticated) return <Login onLogin={login} />
 
   const clearLogs = async () => {
     if (!window.confirm('Clear all saved event logs? This cannot be undone.')) return
@@ -92,7 +133,7 @@ function App() {
 
   return (
     <div className="app">
-      <Header apiStatus={apiStatus} />
+      <Header apiStatus={apiStatus} onLogout={logout} loggingOut={loggingOut} />
       <main className="dashboard">
         {errorMessage && <div className="connection-error" role="alert"><span>{errorMessage}</span><button className="refresh-button" onClick={fetchData}>Retry</button></div>}
         {loading ? <div className="loading-panel" role="status">Connecting to the monitoring service…</div> : (

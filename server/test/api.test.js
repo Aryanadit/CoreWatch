@@ -7,19 +7,148 @@ const Database = require('better-sqlite3')
 const { createApp } = require('../src/app')
 const { createStore, DEFAULT_THRESHOLDS } = require('../src/store')
 const { createCollector } = require('../src/collector')
+const bcrypt = require('bcryptjs')
 
-async function setup(t, { getSystemInfo = async () => ({ hostname: 'test-host' }) } = {}) {
+const testPassword = 'correct horse battery staple'
+const testPasswordHash = bcrypt.hashSync(testPassword, 4)
+
+async function setup(t, { getSystemInfo = async () => ({ hostname: 'test-host' }), authenticate = true, secureCookies = false } = {}) {
   const db = new Database(':memory:')
   const store = createStore(db)
-  const server = createApp({ store, getSystemInfo, logger: { error() {} } }).listen(0)
+  const authConfig = {
+    username: 'admin',
+    passwordHash: testPasswordHash,
+    sessionSecret: 'a-test-session-secret-with-at-least-32-characters',
+    frontendOrigin: 'http://localhost:5173',
+    secureCookies,
+  }
+  const server = createApp({ store, getSystemInfo, authConfig, logger: { error() {} } }).listen(0)
   await new Promise((resolve) => server.once('listening', resolve))
   t.after(() => { server.close(); db.close() })
   const base = `http://127.0.0.1:${server.address().port}`
-  return { store, base, request: async (url, options) => {
-    const response = await fetch(`${base}${url}`, options)
-    return { status: response.status, body: await response.json() }
-  } }
+  let cookie = ''
+  const rawRequest = async (url, options = {}) => {
+    const headers = new Headers(options.headers)
+    if (!headers.has('origin')) headers.set('origin', authConfig.frontendOrigin)
+    if (cookie && !headers.has('cookie')) headers.set('cookie', cookie)
+    const response = await fetch(`${base}${url}`, { ...options, headers })
+    const setCookie = response.headers.get('set-cookie')
+    if (setCookie) cookie = setCookie.split(';')[0]
+    const contentType = response.headers.get('content-type') || ''
+    const body = contentType.includes('application/json') ? await response.json() : await response.text()
+    return { status: response.status, body, headers: response.headers }
+  }
+  if (authenticate) {
+    const login = await rawRequest('/api/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: testPassword }),
+    })
+    assert.equal(login.status, 200)
+  }
+  return { store, base, rawRequest, request: rawRequest }
 }
+
+test('login accepts the administrator, rejects invalid credentials, and issues a protected cookie', async (t) => {
+  const { rawRequest } = await setup(t, { authenticate: false })
+  const invalid = await rawRequest('/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+  })
+  assert.equal(invalid.status, 401)
+  assert.equal(invalid.body.error.code, 'INVALID_CREDENTIALS')
+
+  const login = await rawRequest('/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: testPassword }),
+  })
+  assert.equal(login.status, 200)
+  assert.equal(login.body.username, 'admin')
+  assert.match(login.headers.get('set-cookie'), /HttpOnly; SameSite=Strict; Path=\//)
+  assert.deepEqual((await rawRequest('/api/auth/me')).body, { username: 'admin' })
+})
+
+test('logout expires the session and protected APIs reject unauthenticated requests', async (t) => {
+  const { rawRequest } = await setup(t, { authenticate: false })
+  for (const route of ['/api/metrics', '/api/history', '/api/system', '/api/logs', '/api/alerts']) {
+    const response = await rawRequest(route)
+    assert.equal(response.status, 401, route)
+    assert.equal(response.body.error.code, 'UNAUTHENTICATED')
+  }
+  assert.equal((await rawRequest('/api/health')).status, 200)
+  assert.equal((await rawRequest('/api/logs', { method: 'DELETE' })).status, 401)
+  assert.equal((await rawRequest('/api/alerts', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(DEFAULT_THRESHOLDS),
+  })).status, 401)
+
+  await rawRequest('/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: testPassword }),
+  })
+  assert.equal((await rawRequest('/api/auth/logout', { method: 'POST' })).status, 200)
+  assert.equal((await rawRequest('/api/auth/me')).status, 401)
+})
+
+test('authenticated alert updates and log deletion work, while cross-origin writes are rejected', async (t) => {
+  const { store, request, rawRequest } = await setup(t)
+  store.saveMetrics({ cpu: 95, memory: 40, disk: 20, latency: 7 })
+  assert.equal((await request('/api/alerts')).status, 200)
+  const updated = await request('/api/alerts', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...DEFAULT_THRESHOLDS, cpu: { warning: 61, critical: 89 } }),
+  })
+  assert.equal(updated.status, 200)
+  assert.equal(updated.body.cpu.warning, 61)
+  assert.equal((await request('/api/logs')).body.length, 1)
+  assert.equal((await request('/api/logs', { method: 'DELETE' })).status, 200)
+
+  const crossOrigin = await rawRequest('/api/alerts', {
+    method: 'PUT', headers: { origin: 'https://attacker.example', 'content-type': 'application/json' },
+    body: JSON.stringify(DEFAULT_THRESHOLDS),
+  })
+  assert.equal(crossOrigin.status, 403)
+  assert.equal(crossOrigin.body.error.code, 'CSRF_REJECTED')
+  assert.equal(crossOrigin.headers.get('access-control-allow-origin'), null)
+})
+
+test('login rate limit blocks attempts after five failures', async (t) => {
+  const { rawRequest } = await setup(t, { authenticate: false })
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await rawRequest('/api/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+    })
+    assert.equal(response.status, 401)
+  }
+  const limited = await rawRequest('/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'wrong' }),
+  })
+  assert.equal(limited.status, 429)
+  assert.equal(limited.body.error.code, 'LOGIN_RATE_LIMITED')
+})
+
+test('production sessions set Secure cookies and HTTP security headers are present', async (t) => {
+  const { request, rawRequest } = await setup(t, { authenticate: false, secureCookies: true })
+  const login = await rawRequest('/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: testPassword }),
+  })
+  assert.match(login.headers.get('set-cookie'), /; Secure$/)
+  const health = await request('/api/health')
+  assert.equal(health.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(health.headers.get('x-frame-options'), 'DENY')
+  assert.match(health.headers.get('content-security-policy'), /default-src 'self'/)
+})
+
+test('oversized JSON requests return a consistent 413 response', async (t) => {
+  const { request } = await setup(t)
+  const response = await request('/api/alerts', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ payload: 'x'.repeat(17 * 1024) }),
+  })
+  assert.equal(response.status, 413)
+  assert.equal(response.body.error.code, 'PAYLOAD_TOO_LARGE')
+})
 
 test('metrics return the latest persisted sample and history is timestamped', async (t) => {
   const { store, request } = await setup(t)

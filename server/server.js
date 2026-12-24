@@ -7,6 +7,13 @@ const { createStore } = require('./src/store')
 
 const PORT = Number(process.env.PORT || 5001)
 const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'system-monitor.db')
+const authConfig = {
+  username: process.env.ADMIN_USERNAME,
+  passwordHash: process.env.ADMIN_PASSWORD_HASH,
+  sessionSecret: process.env.SESSION_SECRET,
+  frontendOrigin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+  secureCookies: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production',
+}
 const db = new Database(dbPath)
 const store = createStore(db)
 
@@ -26,7 +33,7 @@ async function getSystemInfo() {
   }
 }
 
-const app = createApp({ store, getSystemInfo })
+const app = createApp({ store, getSystemInfo, authConfig })
 let collectorProcess
 const server = app.listen(PORT, () => {
   console.log(`CoreWatch API running on http://localhost:${PORT}`)

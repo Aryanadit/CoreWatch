@@ -1,20 +1,23 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "",
+  "description": "CoreWatch API and metric collector",
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
     "test": "node --test"
   },
   "keywords": [],
-  "author": "",
+  "author": "Aryanadit",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.6",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "recharts": "^3.10.1",
     "swagger-ui-express": "^5.0.1",
     "systeminformation": "^5.33.1"
