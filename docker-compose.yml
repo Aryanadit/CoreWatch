@@ -1,0 +1,33 @@
+services:
+  api:
+    build:
+      context: ./server
+    environment:
+      PORT: 5001
+      DATABASE_PATH: ${DATABASE_PATH:-/data/system-monitor.db}
+      COLLECT_INTERVAL_MS: ${COLLECT_INTERVAL_MS:-5000}
+    volumes:
+      - monitor-data:/data
+    expose:
+      - "5001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-5173}:80"
+    restart: unless-stopped
+
+volumes:
+  monitor-data:

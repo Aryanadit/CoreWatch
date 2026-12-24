@@ -1,0 +1,158 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "System Monitor API",
+    "version": "1.0.0",
+    "description": "System metrics, persistent history, alerts, and event logs. Metrics are collected by a separate background process."
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [
+    { "name": "Status" },
+    { "name": "Metrics" },
+    { "name": "Logs" },
+    { "name": "Alerts" },
+    { "name": "System" }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["Status"],
+        "summary": "Check API status",
+        "responses": { "200": { "description": "API is online", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "example": "online" }, "message": { "type": "string" } } } } } } }
+      }
+    },
+    "/api/metrics": {
+      "get": {
+        "tags": ["Metrics"],
+        "summary": "Read the latest collected metric sample",
+        "responses": {
+          "200": { "description": "Latest persisted sample", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Metric" } } } },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "tags": ["Metrics"],
+        "summary": "Read timestamped metric history in chronological order",
+        "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 } }],
+        "responses": {
+          "200": { "description": "Metric samples", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Metric" } } } } },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/logs": {
+      "get": {
+        "tags": ["Logs"],
+        "summary": "Read stored logs (this endpoint does not generate events)",
+        "parameters": [
+          { "name": "level", "in": "query", "schema": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL", "ERROR"] } },
+          { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Matching log entries", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Log" } } } } },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "delete": {
+        "tags": ["Logs"],
+        "summary": "Delete all stored log entries",
+        "responses": { "200": { "description": "Number of deleted entries", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string" }, "deleted": { "type": "integer" } } } } } } }
+      }
+    },
+    "/api/alerts": {
+      "get": {
+        "tags": ["Alerts"],
+        "summary": "Read CPU, memory, and disk alert thresholds",
+        "responses": { "200": { "description": "Current threshold configuration", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Thresholds" } } } } }
+      },
+      "put": {
+        "tags": ["Alerts"],
+        "summary": "Set warning and critical thresholds",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Thresholds" } } } },
+        "responses": {
+          "200": { "description": "Saved threshold configuration", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Thresholds" } } } },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/system": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Read host system information",
+        "responses": { "200": { "description": "Host information", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SystemInfo" } } } }, "500": { "$ref": "#/components/responses/Error" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Metric": {
+        "type": "object",
+        "required": ["timestamp", "cpu", "memory", "disk", "latency"],
+        "properties": {
+          "id": { "type": "integer" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "cpu": { "type": "number", "minimum": 0, "maximum": 100 },
+          "memory": { "type": "number", "minimum": 0, "maximum": 100 },
+          "disk": { "type": "number", "minimum": 0, "maximum": 100 },
+          "latency": { "type": "number", "minimum": 0, "nullable": true }
+        }
+      },
+      "Log": {
+        "type": "object",
+        "required": ["id", "time", "level", "message"],
+        "properties": {
+          "id": { "type": "integer" },
+          "time": { "type": "string", "format": "date-time" },
+          "level": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL", "ERROR"] },
+          "message": { "type": "string" }
+        }
+      },
+      "Thresholds": {
+        "type": "object",
+        "required": ["cpu", "memory", "disk"],
+        "additionalProperties": false,
+        "properties": {
+          "cpu": { "$ref": "#/components/schemas/MetricThreshold" },
+          "memory": { "$ref": "#/components/schemas/MetricThreshold" },
+          "disk": { "$ref": "#/components/schemas/MetricThreshold" }
+        }
+      },
+      "MetricThreshold": {
+        "type": "object",
+        "required": ["warning", "critical"],
+        "properties": {
+          "warning": { "type": "number", "minimum": 0, "maximum": 100 },
+          "critical": { "type": "number", "minimum": 0, "maximum": 100, "description": "Must be greater than warning." }
+        }
+      },
+      "SystemInfo": {
+        "type": "object",
+        "properties": {
+          "hostname": { "type": "string" },
+          "operatingSystem": { "type": "string" },
+          "platform": { "type": "string" },
+          "architecture": { "type": "string" },
+          "cpu": { "type": "string" },
+          "cores": { "type": "integer" },
+          "memory": { "type": "number", "description": "Memory capacity in GiB." },
+          "uptime": { "type": "integer", "description": "System uptime in seconds." },
+          "manufacturer": { "type": "string" },
+          "model": { "type": "string" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } }
+        }
+      }
+    },
+    "responses": {
+      "Error": { "description": "Request failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  }
+}

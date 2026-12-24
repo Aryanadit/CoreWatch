@@ -1,0 +1,4 @@
+node_modules
+system-monitor.db*
+.git
+.DS_Store
